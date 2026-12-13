@@ -55,7 +55,7 @@ pub struct RemoteFile { pub path: String, pub url: String, pub sha256: String, p
 fn client() -> reqwest::Client {
     reqwest::Client::builder()
         .user_agent(format!("{}/{}", crate::config::LAUNCHER_NAME, crate::config::LAUNCHER_VERSION))
-        .connect_timeout(Duration::from_secs(15))
+        .connect_timeout(Duration::from_secs(8))
         .timeout(Duration::from_secs(600))
         .build().unwrap()
 }
@@ -77,8 +77,36 @@ pub async fn fetch_manifest() -> Result<Manifest> {
     }
 }
 
+/// Зеркала для серверов Mojang: у части провайдеров (в т.ч. в России) они не открываются или виснут.
+/// Сначала пробуем оригинал, затем другой домен Mojang, затем зеркало BMCLAPI (полная копия файлов Mojang).
+pub fn mirrors(url: &str) -> Vec<String> {
+    const BM: &str = "https://bmclapi2.bangbang93.com";
+    let mut v = vec![url.to_string()];
+    let rep = |from: &str, to: &str| url.strip_prefix(from).map(|rest| format!("{to}{rest}"));
+    let alts = [
+        rep("https://launchermeta.mojang.com", "https://piston-meta.mojang.com"),
+        rep("https://launchermeta.mojang.com", BM),
+        rep("https://piston-meta.mojang.com", BM),
+        rep("https://piston-data.mojang.com", BM),
+        rep("https://launcher.mojang.com", BM),
+        rep("https://libraries.minecraft.net", &format!("{BM}/maven")),
+        rep("https://resources.download.minecraft.net", &format!("{BM}/assets")),
+        rep("https://meta.fabricmc.net", &format!("{BM}/fabric-meta")),
+        rep("https://maven.fabricmc.net", &format!("{BM}/maven")),
+    ];
+    for a in alts.into_iter().flatten() { if !v.contains(&a) { v.push(a); } }
+    v
+}
+
 async fn get_json(url: &str) -> Result<Value> {
-    Ok(client().get(url).send().await?.error_for_status()?.json().await?)
+    let mut last = None;
+    for u in mirrors(url) {
+        match async { Ok::<Value, anyhow::Error>(client().get(&u).send().await?.error_for_status()?.json().await?) }.await {
+            Ok(v) => return Ok(v),
+            Err(e) => last = Some(e),
+        }
+    }
+    Err(last.unwrap())
 }
 
 /// JSON с кэшем на диске: без сети берём сохранённый.
@@ -126,7 +154,10 @@ async fn fetch_one(c: &reqwest::Client, j: &Job) -> Result<()> {
     for attempt in 0..4 {
         if attempt > 0 { tokio::time::sleep(Duration::from_millis(600 * attempt)).await; }
         match async {
-            let bytes = c.get(&j.url).send().await?.error_for_status()?.bytes().await?;
+            // каждая попытка - следующий адрес из списка зеркал (по кругу)
+            let urls = mirrors(&j.url);
+            let u = &urls[attempt as usize % urls.len()];
+            let bytes = c.get(u).send().await?.error_for_status()?.bytes().await?;
             if !hash_ok(&bytes, j) { bail!("хеш не совпал"); }
             let part = j.path.with_extension("part");
             write_file(&part, &bytes)?;
@@ -355,8 +386,50 @@ async fn install_java(app: &AppHandle, root: &Path, version: &Value) -> Result<P
     if exe.exists() && marker.exists() && !FORCE.load(Ordering::Relaxed) { return Ok(exe); }
 
     stage(app, "Загрузка Java");
+    match mojang_java(app, root, &component, &dir).await {
+        Ok(()) => { std::fs::write(&marker, &component)?; return Ok(exe); }
+        Err(e) => {
+            // Mojang недоступен - ставим Eclipse Temurin 21 (та же Java, другой источник)
+            let alt = adoptium_java(app, root).await.map_err(|e2| anyhow!("Java не скачалась.\nMojang: {e:#}\nAdoptium: {e2:#}"))?;
+            return Ok(alt);
+        }
+    }
+}
+
+async fn adoptium_java(app: &AppHandle, root: &Path) -> Result<PathBuf> {
+    let dir = root.join("runtime").join("temurin-21");
+    let bin = |d: &Path| if cfg!(windows) { d.join("bin").join("javaw.exe") } else { d.join("bin").join("java") };
+    if dir.join(".ok").exists() {
+        if let Some(home) = std::fs::read_to_string(dir.join(".ok")).ok() { let p = bin(Path::new(home.trim())); if p.exists() { return Ok(p); } }
+    }
+    stage(app, "Загрузка Java (запасной источник)");
+    let os = if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "mac" } else { "linux" };
+    let arch = if cfg!(target_arch = "aarch64") { "aarch64" } else { "x64" };
+    let url = format!("https://api.adoptium.net/v3/binary/latest/21/ga/{os}/{arch}/jre/hotspot/normal/eclipse");
+    let bytes = client().get(&url).send().await?.error_for_status()?.bytes().await?;
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir)?;
+    let d2 = dir.clone();
+    let home = tokio::task::spawn_blocking(move || -> Result<PathBuf> {
+        if cfg!(windows) {
+            let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes.to_vec()))?;
+            z.extract(&d2)?;
+        } else {
+            bail!("на этой системе нужен tar.gz - пока только Windows");
+        }
+        // архив содержит одну папку jdk-21...-jre
+        let top = std::fs::read_dir(&d2)?.flatten().map(|e| e.path()).find(|p| p.is_dir()).ok_or_else(|| anyhow!("пустой архив Java"))?;
+        Ok(top)
+    }).await??;
+    std::fs::write(dir.join(".ok"), home.to_string_lossy().as_bytes())?;
+    let p = bin(&home);
+    if !p.exists() { bail!("в архиве Java нет {}", p.display()); }
+    Ok(p)
+}
+
+async fn mojang_java(app: &AppHandle, root: &Path, component: &str, dir: &Path) -> Result<()> {
     let all = cached_json(MOJANG_JAVA, &root.join("runtime").join("all.json")).await?;
-    let entry = &all[java_platform()][&component][0];
+    let entry = &all[java_platform()][component][0];
     let murl = entry["manifest"]["url"].as_str().ok_or_else(|| anyhow!("нет Java {component} для этой системы"))?;
     let files = get_json(murl).await?;
     let mut jobs = Vec::new();
@@ -380,8 +453,7 @@ async fn install_java(app: &AppHandle, root: &Path, version: &Value) -> Result<P
     for (p, t) in links { let _ = std::fs::remove_file(&p); let _ = std::os::unix::fs::symlink(t, p); }
     #[cfg(not(unix))]
     let _ = links;
-    std::fs::write(marker, component)?;
-    Ok(exe)
+    Ok(())
 }
 
 /// Заменяет ${var} в аргументе.

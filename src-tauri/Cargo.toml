@@ -1,6 +1,6 @@
 [package]
 name = "projectx-launcher"
-version = "0.1.0"
+version = "0.1.1"
 description = "Project X — лаунчер"
 edition = "2021"
 
@@ -23,6 +23,7 @@ anyhow = "1"
 open = "5"
 rfd = { version = "0.15", default-features = false, features = ["tokio", "xdg-portal"] }
 base64 = "0.22"
+zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [profile.release]
 opt-level = "s"
