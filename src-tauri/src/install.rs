@@ -207,35 +207,56 @@ async fn install_pack(app: &AppHandle, root: &Path, pk: &PackInfo) -> Result<()>
         .user_agent(format!("{}/{}", crate::config::LAUNCHER_NAME, crate::config::LAUNCHER_VERSION))
         .connect_timeout(Duration::from_secs(15)).read_timeout(Duration::from_secs(40))
         .build()?;
-    let title = "Загрузка игры одним архивом";
-    let mut last_err = None;
-    for attempt in 0..12 {
-        let have = std::fs::metadata(&zip_path).map(|m| m.len()).unwrap_or(0);
-        if pk.size > 0 && have >= pk.size { break; }
-        if attempt > 0 { tokio::time::sleep(Duration::from_secs(2)).await; }
-        let r = async {
-            let mut req = c.get(&pk.url);
-            if have > 0 { req = req.header("Range", format!("bytes={have}-")); }
-            let resp = req.send().await?.error_for_status()?;
-            let append = have > 0 && resp.status() == reqwest::StatusCode::PARTIAL_CONTENT;
-            let mut f = std::fs::OpenOptions::new().create(true).write(true).append(append).truncate(!append).open(&zip_path)?;
-            let mut done = if append { have } else { 0 };
-            let total = if pk.size > 0 { pk.size } else { done + resp.content_length().unwrap_or(0) };
-            let mut stream = resp.bytes_stream();
-            let mut t = Instant::now();
-            use std::io::Write;
-            while let Some(chunk) = stream.next().await {
-                let chunk = chunk?;
-                f.write_all(&chunk)?;
-                done += chunk.len() as u64;
-                if t.elapsed() > Duration::from_millis(150) { stage_bytes(app, title, done, total); t = Instant::now(); }
-            }
-            f.flush()?;
-            Ok::<(), anyhow::Error>(())
-        }.await;
-        match r { Ok(()) => { last_err = None; if pk.size == 0 { break; } } Err(e) => last_err = Some(e) }
+    let title = "Загрузка игры (16 потоков)";
+    if pk.size == 0 { bail!("в манифесте нет размера архива"); }
+    // кусками по 8 МБ в 16 соединений: GitHub/провайдер режут скорость одного соединения.
+    // Готовые куски помечаются в .chunks - после обрыва докачиваются только недостающие.
+    const CHUNK: u64 = 8 << 20;
+    let n = ((pk.size + CHUNK - 1) / CHUNK) as usize;
+    let map_path = root.join("game-pack.chunks");
+    let mut done_map: Vec<u8> = std::fs::read(&map_path).ok().filter(|v| v.len() == n).unwrap_or_else(|| vec![0u8; n]);
+    {
+        let f = std::fs::OpenOptions::new().create(true).write(true).open(&zip_path)?;
+        if f.metadata()?.len() != pk.size { f.set_len(pk.size)?; done_map = vec![0u8; n]; }
     }
-    if let Some(e) = last_err { return Err(e.context("архив игры не скачался")); }
+    let downloaded = Arc::new(AtomicU64::new(done_map.iter().enumerate().filter(|(_, d)| **d == 1)
+        .map(|(i, _)| (pk.size - i as u64 * CHUNK).min(CHUNK)).sum()));
+    let map = Arc::new(std::sync::Mutex::new(done_map));
+    let todo: Vec<usize> = map.lock().unwrap().iter().enumerate().filter(|(_, d)| **d == 0).map(|(i, _)| i).collect();
+    let last = Arc::new(std::sync::Mutex::new(Instant::now()));
+    let results: Vec<Result<()>> = stream::iter(todo).map(|i| {
+        let (c, url, zp, map, map_path, dl, last, app) = (c.clone(), pk.url.clone(), zip_path.clone(), map.clone(), map_path.clone(), downloaded.clone(), last.clone(), app.clone());
+        let total = pk.size;
+        async move {
+            let from = i as u64 * CHUNK; let to = (from + CHUNK).min(total) - 1;
+            let mut err = None;
+            for attempt in 0..8u64 {
+                if attempt > 0 { tokio::time::sleep(Duration::from_millis(700 * attempt)).await; }
+                let r = async {
+                    let resp = c.get(&url).header("Range", format!("bytes={from}-{to}")).send().await?.error_for_status()?;
+                    if resp.status() != reqwest::StatusCode::PARTIAL_CONTENT { bail!("сервер не поддерживает докачку"); }
+                    let mut buf = Vec::with_capacity((to - from + 1) as usize);
+                    let mut st = resp.bytes_stream();
+                    while let Some(ch) = st.next().await {
+                        let ch = ch?; buf.extend_from_slice(&ch);
+                        dl.fetch_add(ch.len() as u64, Ordering::Relaxed);
+                        let mut l = last.lock().unwrap();
+                        if l.elapsed() > Duration::from_millis(200) { *l = Instant::now(); stage_bytes(&app, title, dl.load(Ordering::Relaxed), total); }
+                    }
+                    if buf.len() as u64 != to - from + 1 { dl.fetch_sub(buf.len() as u64, Ordering::Relaxed); bail!("кусок оборвался"); }
+                    use std::io::{Seek, SeekFrom, Write};
+                    let mut f = std::fs::OpenOptions::new().write(true).open(&zp)?;
+                    f.seek(SeekFrom::Start(from))?; f.write_all(&buf)?;
+                    let mut m = map.lock().unwrap(); m[i] = 1; let _ = std::fs::write(&map_path, &*m);
+                    Ok::<(), anyhow::Error>(())
+                }.await;
+                match r { Ok(()) => return Ok(()), Err(e) => err = Some(e) }
+            }
+            Err(err.unwrap())
+        }
+    }).buffer_unordered(16).collect().await;
+    stage_bytes(app, title, downloaded.load(Ordering::Relaxed), pk.size);
+    if let Some(e) = results.into_iter().find_map(|r| r.err()) { return Err(e.context("архив игры не скачался - нажмите «Играть» ещё раз, загрузка продолжится")); }
     // проверка
     if !pk.sha256.is_empty() {
         stage(app, "Проверка архива");
@@ -246,7 +267,7 @@ async fn install_pack(app: &AppHandle, root: &Path, pk: &PackInfo) -> Result<()>
             loop { let n = f.read(&mut buf)?; if n == 0 { break; } hs.update(&buf[..n]); }
             Ok(hex::encode(hs.finalize()))
         }).await??;
-        if h != pk.sha256.to_lowercase() { let _ = std::fs::remove_file(&zip_path); bail!("архив игры повреждён, скачается заново"); }
+        if h != pk.sha256.to_lowercase() { let _ = std::fs::remove_file(&zip_path); let _ = std::fs::remove_file(root.join("game-pack.chunks")); bail!("архив игры повреждён, скачается заново"); }
     }
     // распаковка
     let (zp, rt, app2) = (zip_path.clone(), root.to_path_buf(), app.clone());
@@ -270,6 +291,7 @@ async fn install_pack(app: &AppHandle, root: &Path, pk: &PackInfo) -> Result<()>
         Ok(())
     }).await??;
     let _ = std::fs::remove_file(&zip_path);
+    let _ = std::fs::remove_file(root.join("game-pack.chunks"));
     std::fs::write(&marker, &pk.id)?;
     Ok(())
 }
@@ -357,9 +379,7 @@ pub async fn prepare(app: &AppHandle, m: &Manifest) -> Result<Prepared> {
 
     // --- быстрый путь: всё одним архивом ---
     if let Some(pk) = m.pack.as_ref().filter(|p| !p.url.is_empty() && cfg!(windows)) {
-        if let Err(e) = install_pack(app, &root, pk).await {
-            eprintln!("архив игры: {e:#} - продолжаю обычную установку");
-        }
+        install_pack(app, &root, pk).await?;     // ошибка - показываем; повторное «Играть» докачает недостающее
     }
 
     // --- версия Minecraft ---
