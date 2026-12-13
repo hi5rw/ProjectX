@@ -1,0 +1,27 @@
+name: Опубликовать релиз
+# Публикует релиз из RELEASE_*.md при изменении файла (или вручную). Тег = имя файла (RELEASE_WINTER.md -> winter-2026).
+on:
+  push:
+    branches: [main, master]
+    paths: ['RELEASE_*.md', '.github/workflows/release.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Релиз
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=winter-2026
+          files=""
+          [ -f promo/projectx_winter_promo.mp4 ] && files="promo/projectx_winter_promo.mp4"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release edit "$tag" --title "❄ Зимнее обновление" --notes-file RELEASE_WINTER.md
+            [ -n "$files" ] && gh release upload "$tag" $files --clobber
+          else
+            gh release create "$tag" --title "❄ Зимнее обновление" --notes-file RELEASE_WINTER.md --latest $files
+          fi
