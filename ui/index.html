@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Project X</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Manrope:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@500;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="logo.css">
+</head>
+<body>
+  <div id="bg"><div id="bg-image"></div><div id="bg-glow"></div><div id="bg-grid"></div><canvas id="fx"></canvas></div>
+
+  <!-- заголовок окна (своя рамка) -->
+  <header id="titlebar" data-tauri-drag-region>
+    <div class="tb-brand" data-tauri-drag-region><div class="logo-mask small"></div><span data-tauri-drag-region>PROJECT X</span></div>
+    <div class="tb-buttons">
+      <button id="tb-min" title="Свернуть"><svg viewBox="0 0 12 12"><path d="M2 6h8"/></svg></button>
+      <button id="tb-max" title="Развернуть"><svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7"/></svg></button>
+      <button id="tb-close" title="Закрыть" class="danger"><svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>
+    </div>
+  </header>
+
+  <nav id="sidebar">
+    <button class="nav active" data-page="home"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg><span>Главная</span></button>
+    <button class="nav" data-page="news"><svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5zM8 9h8M8 13h8M8 17h5"/></svg><span>Новости</span></button>
+    <button class="nav" data-page="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span>Настройки</span></button>
+    <button class="nav" data-page="theme"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 100 18c1.1 0 1.6-.9 1.2-1.8-.5-1 .2-2.2 1.3-2.2H17a4 4 0 004-4c0-5.5-4-10-9-10z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></svg><span>Оформление</span></button>
+    <div class="nav-spacer"></div>
+    <button class="nav" id="link-site"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span>Сайт</span></button>
+    <button class="nav" id="link-discord"><svg viewBox="0 0 24 24"><path d="M7 7c3-1.3 7-1.3 10 0l2 9c-1.5 1.2-3 1.8-4.5 2l-1-2M7 7L5 16c1.5 1.2 3 1.8 4.5 2l1-2M9.5 12.5h.01M14.5 12.5h.01"/></svg><span>Discord</span></button>
+  </nav>
+
+  <main>
+    <!-- ГЛАВНАЯ -->
+    <section class="page active" id="page-home">
+      <div class="hero">
+        <div class="hero-left">
+          <div class="eyebrow mono" id="hero-eyebrow">// MINECRAFT 1.21.1 · FABRIC · RP</div>
+          <h1 class="title"><span class="t-chrome">PROJECT</span> <span class="t-accent">X</span></h1>
+          <p class="lead" id="hero-lead">Реалистичный RolePlay в Саранске. Фракции, своя экономика, машины, работа в госструктурах.</p>
+          <div class="server-card glass" id="server-card">
+            <div class="dot" id="srv-dot"></div>
+            <div>
+              <div class="srv-name" id="srv-name">Сервер</div>
+              <div class="srv-meta mono" id="srv-meta">проверяем…</div>
+            </div>
+            <button class="ghost mono" id="srv-copy" title="Скопировать адрес">IP</button>
+          </div>
+        </div>
+        <div class="hero-right">
+          <div class="logo3d" id="logo3d"></div>
+        </div>
+      </div>
+
+      <div class="play-bar glass">
+        <div class="field">
+          <label class="mono">НИКНЕЙМ</label>
+          <input id="nick" maxlength="16" spellcheck="false" placeholder="Steve_123">
+        </div>
+        <div class="progress-wrap">
+          <div class="progress-text"><span id="pg-stage">Готов к запуску</span><span id="pg-num" class="mono"></span></div>
+          <div class="progress"><div id="pg-bar"></div></div>
+        </div>
+        <button class="play" id="play"><span>ИГРАТЬ</span></button>
+      </div>
+    </section>
+
+    <!-- НОВОСТИ -->
+    <section class="page" id="page-news">
+      <h2 class="page-title">Новости</h2>
+      <div id="news" class="news-grid"></div>
+    </section>
+
+    <!-- НАСТРОЙКИ -->
+    <section class="page" id="page-settings">
+      <h2 class="page-title">Настройки</h2>
+      <div class="cards">
+        <div class="card glass">
+          <h3>Память</h3>
+          <div class="row"><input type="range" id="ram" min="1024" max="16384" step="512"><span id="ram-v" class="mono pill"></span></div>
+          <p class="hint" id="ram-hint"></p>
+        </div>
+        <div class="card glass">
+          <h3>Запуск</h3>
+          <label class="switch"><input type="checkbox" id="close-on-launch"><i></i>Скрывать лаунчер, пока идёт игра</label>
+          <label class="switch"><input type="checkbox" id="fullscreen"><i></i>Полноэкранный режим</label>
+        </div>
+        <div class="card glass wide">
+          <h3>Аргументы Java</h3>
+          <input id="jvm" class="mono" placeholder="Для опытных: например -XX:+UseZGC" spellcheck="false">
+        </div>
+        <div class="card glass wide">
+          <h3>Файлы</h3>
+          <div class="row gap">
+            <button class="btn" id="open-dir">Открыть папку игры</button>
+            <button class="btn" id="repair">Проверить и починить файлы</button>
+          </div>
+          <p class="hint">Если игра не запускается — нажмите «Проверить и починить»: лаунчер перепроверит каждый файл.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ОФОРМЛЕНИЕ -->
+    <section class="page" id="page-theme">
+      <h2 class="page-title">Оформление</h2>
+      <div class="theme-layout">
+        <div>
+          <h3 class="sub">Готовые стили</h3>
+          <div id="presets" class="presets"></div>
+          <h3 class="sub">Настроить</h3>
+          <div id="theme-editor" class="editor glass"></div>
+          <div class="row gap" style="margin-top:14px">
+            <button class="btn" id="th-export">Скопировать тему</button>
+            <button class="btn" id="th-import">Вставить тему</button>
+            <button class="btn danger" id="th-reset">Сбросить</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast"></div>
+  <div id="modal" class="hidden"><div class="modal-box glass"><h3 id="modal-title"></h3><pre id="modal-text"></pre><div class="row gap"><button class="btn" id="modal-ok">Закрыть</button></div></div></div>
+
+  <script src="theme.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

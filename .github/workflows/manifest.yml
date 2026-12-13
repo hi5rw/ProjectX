@@ -1,0 +1,26 @@
+name: Обновить файлы игры
+# Запускается сам: когда вы меняете manifest.json (новости, адрес сервера...) и когда сборка rpcore
+# кладёт новый мод в релиз "game". Результат - manifest.json в релизе "game", его читает лаунчер.
+on:
+  push:
+    branches: [main]
+    paths: [manifest.json, tools/build_manifest.py]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: manifest
+jobs:
+  manifest:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Релиз game
+        run: gh release view game >/dev/null 2>&1 || gh release create game --title "Файлы игры" --notes "Сюда автоматически попадают мод и manifest.json. Ничего не удаляйте." --latest=false
+      - name: Скачать файлы релиза
+        run: mkdir -p rel && gh release download game -D rel --clobber || true
+      - name: Собрать manifest.json
+        run: python3 tools/build_manifest.py manifest.json rel/manifest.json rel
+      - name: Выложить
+        run: gh release upload game rel/manifest.json --clobber

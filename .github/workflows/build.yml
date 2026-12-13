@@ -1,0 +1,36 @@
+name: Собрать лаунчер
+# Запускается сам при изменении кода лаунчера (папки src-tauri, ui). Готовый установщик кладётся
+# в релиз "launcher" под постоянным именем - ссылку на скачивание можно один раз дать игрокам:
+#   https://github.com/<вы>/<этот-репозиторий>/releases/download/launcher/ProjectX-Setup.exe
+on:
+  push:
+    branches: [main]
+    paths: [src-tauri/**, ui/**, .github/workflows/build.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      # лаунчер узнаёт, откуда брать манифест, прямо при сборке - в коде ничего менять не нужно
+      MANIFEST_URL: https://github.com/${{ github.repository }}/releases/download/game/manifest.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: src-tauri }
+      - name: Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
+      - name: Сборка
+        working-directory: src-tauri
+        run: cargo tauri build
+      - name: Выложить установщик
+        shell: bash
+        run: |
+          cp src-tauri/target/release/bundle/nsis/*.exe ProjectX-Setup.exe
+          gh release view launcher >/dev/null 2>&1 || gh release create launcher --title "Лаунчер Project X" --notes "Скачайте ProjectX-Setup.exe и установите." --latest
+          gh release upload launcher ProjectX-Setup.exe --clobber
+      - uses: actions/upload-artifact@v4
+        with: { name: ProjectX-Setup, path: ProjectX-Setup.exe }
