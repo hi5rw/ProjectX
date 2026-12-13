@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PROJECT X — RolePlay в Саранске · Minecraft</title>
+  <meta name="description" content="Project X — реалистичный RolePlay-сервер Minecraft: Саранск, фракции МВД, ФСБ, СК, прокуратура, больница, правительство, своя экономика и машины.">
+  <link rel="icon" href="assets/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+</head>
+<body>
+  <div id="progress"></div>
+
+  <header class="nav">
+    <a class="brand" href="#top"><span class="logo-mask"></span>PROJECT X</a>
+    <nav>
+      <a href="#about">О проекте</a>
+      <a href="#map">Карта</a>
+      <a href="#factions">Фракции</a>
+      <a href="#features">Возможности</a>
+      <a href="#start">Как начать</a>
+    </nav>
+    <a class="btn small" href="#start">Играть</a>
+  </header>
+
+  <!-- ГЕРОЙ: стена из 3D-блоков, при прокрутке разлетается -->
+  <section id="top" class="hero">
+    <canvas id="hero3d"></canvas>
+    <div class="hero-content">
+      <div class="eyebrow mono">// 54.1838° N · 45.1749° E · САРАНСК · 13 РЕГИОН</div>
+      <h1><span class="chrome">PROJECT</span> <span class="accent">X</span></h1>
+      <p class="lead">Реалистичный RolePlay в Minecraft. Целый город по одной команде, госструктуры с настоящими званиями, своя экономика и машины с русскими номерами.</p>
+      <div class="row">
+        <a class="btn" id="dl-hero" href="#start"><span>Скачать лаунчер</span></a>
+        <button class="btn ghost" data-copy><span class="mono" id="ip-hero">185.9.145.109:34055</span></button>
+      </div>
+    </div>
+    <div class="scroll-hint mono">ЛИСТАЙ<i></i></div>
+  </section>
+
+  <div class="marquee mono"><div>
+    МВД ✦ ПРАВИТЕЛЬСТВО РМ ✦ ФСБ ✦ СЛЕДСТВЕННЫЙ КОМИТЕТ ✦ ПРОКУРАТУРА ✦ РЕСПУБЛИКАНСКАЯ БОЛЬНИЦА ✦ ЭКОНОМИКА ✦ МАШИНЫ ✦ РЕГИСТРАЦИЯ ПЕРСОНАЖА ✦
+    МВД ✦ ПРАВИТЕЛЬСТВО РМ ✦ ФСБ ✦ СЛЕДСТВЕННЫЙ КОМИТЕТ ✦ ПРОКУРАТУРА ✦ РЕСПУБЛИКАНСКАЯ БОЛЬНИЦА ✦ ЭКОНОМИКА ✦ МАШИНЫ ✦ РЕГИСТРАЦИЯ ПЕРСОНАЖА ✦
+  </div></div>
+
+  <!-- О ПРОЕКТЕ -->
+  <section id="about" class="section">
+    <div class="sec-head reveal"><span class="num mono">/01</span><h2>Не сервер — <span class="accent">город</span></h2></div>
+    <div class="about-grid">
+      <p class="big reveal">Project X — это Саранск в Minecraft. Ты приходишь в город обычным жителем: придумываешь имя и фамилию, получаешь стартовые деньги и сам решаешь, кем станешь. Можно пойти в полицию и дослужиться до генерала, работать врачом, следователем или чиновником в Доме Правительства.</p>
+      <div class="stats">
+        <div class="stat glass reveal"><b data-count="6">0</b><span>госструктур</span></div>
+        <div class="stat glass reveal"><b data-count="60">0</b><span>званий и должностей</span></div>
+        <div class="stat glass reveal"><b data-count="7">0</b><span>моделей машин</span></div>
+        <div class="stat glass reveal"><b data-count="1024">0</b><span>блоков — сторона города</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3D КАРТА -->
+  <section id="map" class="section">
+    <div class="sec-head reveal"><span class="num mono">/02</span><h2>Карта <span class="accent">Саранска</span></h2></div>
+    <p class="sub reveal">Крути мышкой, приближай колесом. Наведи на район — увидишь, что там.</p>
+    <div class="map-wrap glass reveal">
+      <canvas id="map3d"></canvas>
+      <div id="map-tip" class="tip"></div>
+      <div class="legend">
+        <span><i style="--c:#7ce8ff"></i>Центр и власть</span>
+        <span><i style="--c:#2e5bff"></i>Силовые</span>
+        <span><i style="--c:#ff6b8a"></i>Медицина</span>
+        <span><i style="--c:#9aa7c2"></i>Жилые</span>
+        <span><i style="--c:#c8ff2e"></i>Парки и спорт</span>
+        <span><i style="--c:#e0a458"></i>Промзона</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ФРАКЦИИ -->
+  <section id="factions" class="section">
+    <div class="sec-head reveal"><span class="num mono">/03</span><h2>Выбери <span class="accent">сторону</span></h2></div>
+    <div class="factions" id="factions-list"></div>
+  </section>
+
+  <!-- ВОЗМОЖНОСТИ -->
+  <section id="features" class="section">
+    <div class="sec-head reveal"><span class="num mono">/04</span><h2>Что есть <span class="accent">в игре</span></h2></div>
+    <div class="features" id="features-list"></div>
+  </section>
+
+  <!-- КАК НАЧАТЬ -->
+  <section id="start" class="section">
+    <div class="sec-head reveal"><span class="num mono">/05</span><h2>Как <span class="accent">начать</span></h2></div>
+    <div class="steps">
+      <div class="step glass reveal"><span class="mono">01</span><h3>Скачай лаунчер</h3><p>Он сам поставит Java, Minecraft 1.21.1, Fabric и мод сервера. Лицензия не нужна.</p><a class="btn" id="dl-step" href="#"><span>ProjectX-Setup.exe</span></a></div>
+      <div class="step glass reveal"><span class="mono">02</span><h3>Введи ник и нажми «Играть»</h3><p>Лаунчер скачает игру (≈500 МБ, только в первый раз) и сразу подключит к серверу.</p></div>
+      <div class="step glass reveal"><span class="mono">03</span><h3>Создай персонажа</h3><p>Придумай имя, фамилию и пароль — так тебя будут видеть в городе. Дальше — твоя история.</p></div>
+    </div>
+    <div class="links reveal">
+      <a class="link glass" id="link-discord" href="#" target="_blank" rel="noopener"><b>Discord</b><span>новости, набор во фракции, помощь</span></a>
+      <a class="link glass" id="link-github" href="https://github.com/hi5rw/projectx/releases" target="_blank" rel="noopener"><b>Все версии лаунчера</b><span>страница релизов</span></a>
+      <button class="link glass" data-copy><b>Адрес сервера</b><span class="mono" id="ip-link">185.9.145.109:34055</span></button>
+    </div>
+  </section>
+
+  <footer class="mono">PROJECT X · RolePlay Minecraft · Саранск <span>Проект не связан с Mojang и Microsoft.</span></footer>
+  <div id="toast"></div>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>
