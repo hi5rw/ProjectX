@@ -42,7 +42,13 @@ pub struct Manifest {
     pub theme: Value,
     pub launcher: Value,
     pub jvm_args: Vec<String>,
+    /// Готовый архив игры (клиент, библиотеки, Fabric, ресурсы, Java) - качается одним файлом, как в TLauncher.
+    pub pack: Option<PackInfo>,
 }
+
+#[derive(Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+pub struct PackInfo { pub id: String, pub url: String, pub sha256: String, pub size: u64 }
 
 #[derive(Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
@@ -151,7 +157,7 @@ fn needs(j: &Job) -> bool {
 
 async fn fetch_one(c: &reqwest::Client, j: &Job) -> Result<()> {
     let mut last = None;
-    for attempt in 0..4 {
+    for attempt in 0..6 {
         if attempt > 0 { tokio::time::sleep(Duration::from_millis(600 * attempt)).await; }
         match async {
             // каждая попытка - следующий адрес из списка зеркал (по кругу)
@@ -187,13 +193,101 @@ impl Progress {
     }
 }
 
+fn stage_bytes(app: &AppHandle, text: &str, done: u64, total: u64) {
+    let _ = app.emit("progress", json!({ "stage": text, "done": done, "total": total, "unit": "bytes" }));
+}
+
+/// Скачивает архив игры с докачкой (Range) и распаковывает его в папку игры. Ошибка - не фатальна: дальше обычная установка.
+async fn install_pack(app: &AppHandle, root: &Path, pk: &PackInfo) -> Result<()> {
+    let marker = root.join(".pack");
+    if std::fs::read_to_string(&marker).map(|s| s.trim() == pk.id).unwrap_or(false) && !FORCE.load(Ordering::Relaxed) { return Ok(()); }
+    std::fs::create_dir_all(root)?;
+    let zip_path = root.join("game-pack.zip.part");
+    let c = reqwest::Client::builder()
+        .user_agent(format!("{}/{}", crate::config::LAUNCHER_NAME, crate::config::LAUNCHER_VERSION))
+        .connect_timeout(Duration::from_secs(15)).read_timeout(Duration::from_secs(40))
+        .build()?;
+    let title = "Загрузка игры одним архивом";
+    let mut last_err = None;
+    for attempt in 0..12 {
+        let have = std::fs::metadata(&zip_path).map(|m| m.len()).unwrap_or(0);
+        if pk.size > 0 && have >= pk.size { break; }
+        if attempt > 0 { tokio::time::sleep(Duration::from_secs(2)).await; }
+        let r = async {
+            let mut req = c.get(&pk.url);
+            if have > 0 { req = req.header("Range", format!("bytes={have}-")); }
+            let resp = req.send().await?.error_for_status()?;
+            let append = have > 0 && resp.status() == reqwest::StatusCode::PARTIAL_CONTENT;
+            let mut f = std::fs::OpenOptions::new().create(true).write(true).append(append).truncate(!append).open(&zip_path)?;
+            let mut done = if append { have } else { 0 };
+            let total = if pk.size > 0 { pk.size } else { done + resp.content_length().unwrap_or(0) };
+            let mut stream = resp.bytes_stream();
+            let mut t = Instant::now();
+            use std::io::Write;
+            while let Some(chunk) = stream.next().await {
+                let chunk = chunk?;
+                f.write_all(&chunk)?;
+                done += chunk.len() as u64;
+                if t.elapsed() > Duration::from_millis(150) { stage_bytes(app, title, done, total); t = Instant::now(); }
+            }
+            f.flush()?;
+            Ok::<(), anyhow::Error>(())
+        }.await;
+        match r { Ok(()) => { last_err = None; if pk.size == 0 { break; } } Err(e) => last_err = Some(e) }
+    }
+    if let Some(e) = last_err { return Err(e.context("архив игры не скачался")); }
+    // проверка
+    if !pk.sha256.is_empty() {
+        stage(app, "Проверка архива");
+        let zp = zip_path.clone();
+        let h = tokio::task::spawn_blocking(move || -> Result<String> {
+            use std::io::Read;
+            let mut f = std::fs::File::open(&zp)?; let mut hs = Sha256::new(); let mut buf = vec![0u8; 1 << 20];
+            loop { let n = f.read(&mut buf)?; if n == 0 { break; } hs.update(&buf[..n]); }
+            Ok(hex::encode(hs.finalize()))
+        }).await??;
+        if h != pk.sha256.to_lowercase() { let _ = std::fs::remove_file(&zip_path); bail!("архив игры повреждён, скачается заново"); }
+    }
+    // распаковка
+    let (zp, rt, app2) = (zip_path.clone(), root.to_path_buf(), app.clone());
+    tokio::task::spawn_blocking(move || -> Result<()> {
+        let mut z = zip::ZipArchive::new(std::fs::File::open(&zp)?)?;
+        let n = z.len() as u64;
+        let mut t = Instant::now();
+        for i in 0..z.len() {
+            let mut e = z.by_index(i)?;
+            let Some(rel) = e.enclosed_name() else { continue };
+            let out = rt.join(rel);
+            if e.is_dir() { std::fs::create_dir_all(&out)?; continue; }
+            if let Some(p) = out.parent() { std::fs::create_dir_all(p)?; }
+            let mut f = std::fs::File::create(&out)?;
+            std::io::copy(&mut e, &mut f)?;
+            if t.elapsed() > Duration::from_millis(120) {
+                let _ = app2.emit("progress", json!({ "stage": "Распаковка игры", "done": i as u64, "total": n }));
+                t = Instant::now();
+            }
+        }
+        Ok(())
+    }).await??;
+    let _ = std::fs::remove_file(&zip_path);
+    std::fs::write(&marker, &pk.id)?;
+    Ok(())
+}
+
 fn stage(app: &AppHandle, text: &str) {
     let _ = app.emit("progress", json!({ "stage": text, "done": 0, "total": 0 }));
 }
 
 async fn download_all(app: &AppHandle, stage_name: &str, jobs: Vec<Job>) -> Result<()> {
+    let failed = download_some(app, stage_name, jobs).await?;
+    if let Some(e) = failed.into_iter().next() { return Err(e); }
+    Ok(())
+}
+
+/// Как download_all, но возвращает ошибки, а не падает: для ресурсов (пара не скачанных звуков не мешает игре).
+async fn download_some(app: &AppHandle, stage_name: &str, jobs: Vec<Job>) -> Result<Vec<anyhow::Error>> {
     let todo: Vec<Job> = tokio::task::spawn_blocking(move || jobs.into_iter().filter(needs).collect()).await?;
-    if todo.is_empty() { return Ok(()); }
+    if todo.is_empty() { return Ok(Vec::new()); }
     let p = Arc::new(Progress { app: app.clone(), stage: stage_name.into(), done: AtomicU64::new(0), total: todo.len() as u64, last: std::sync::Mutex::new(Instant::now()) });
     p.emit(true);
     let c = client();
@@ -207,8 +301,7 @@ async fn download_all(app: &AppHandle, stage_name: &str, jobs: Vec<Job>) -> Resu
         }
     }).buffer_unordered(PARALLEL).collect().await;
     p.emit(true);
-    for r in results { r?; }
-    Ok(())
+    Ok(results.into_iter().filter_map(|r| r.err()).collect())
 }
 
 // ================= правила Mojang (ОС, архитектура) =================
@@ -261,6 +354,13 @@ pub async fn prepare(app: &AppHandle, m: &Manifest) -> Result<Prepared> {
     let root = game_dir();
     let libs_dir = root.join("libraries");
     let mc = if m.minecraft.is_empty() { "1.21.1".to_string() } else { m.minecraft.clone() };
+
+    // --- быстрый путь: всё одним архивом ---
+    if let Some(pk) = m.pack.as_ref().filter(|p| !p.url.is_empty() && cfg!(windows)) {
+        if let Err(e) = install_pack(app, &root, pk).await {
+            eprintln!("архив игры: {e:#} - продолжаю обычную установку");
+        }
+    }
 
     // --- версия Minecraft ---
     stage(app, "Проверка версии игры");
@@ -328,7 +428,8 @@ pub async fn prepare(app: &AppHandle, m: &Manifest) -> Result<Prepared> {
         Some(Job::new(format!("{MOJANG_ASSETS}/{}/{h}", &h[..2]), root.join("assets").join("objects").join(&h[..2]).join(&h))
             .sha1(Some(&h)).size(o["size"].as_u64()))
     }).collect();
-    download_all(app, "Ресурсы игры", assets).await?;
+    let missed = download_some(app, "Ресурсы игры", assets).await?;
+    if missed.len() > 50 { return Err(missed.into_iter().next().unwrap().context("слишком много ресурсов не скачалось - проверьте интернет и нажмите «Играть» ещё раз")); }
 
     // --- моды и файлы сервера ---
     sync_mods(app, &root, m).await?;

@@ -43,6 +43,8 @@ def main():
         m["fabric_loader"] = next(l["loader"]["version"] for l in loaders if l["loader"].get("stable"))
     m["mods"] = [fill(e, mc, local_dir) for e in m.get("mods", [])]
     m["files"] = [fill(e, mc, local_dir) for e in m.get("files", [])]
+    pack = os.path.join(local_dir, "pack.json")
+    if os.path.exists(pack): m["pack"] = json.load(open(pack))
     json.dump(m, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
     for x in m["mods"]: print(f"  {x['path']}: {x['size']} байт, sha256 {x['sha256'][:12]}…")
 

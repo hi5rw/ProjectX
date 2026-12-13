@@ -98,10 +98,11 @@ function setBusy(on, text) {
   if (!on) { $('pg-bar').classList.remove('indef'); }
 }
 T.event.listen('progress', e => {
-  const { stage, done, total } = e.payload;
+  const { stage, done, total, unit } = e.payload;
+  const mb = v => (v / 1048576).toFixed(v > 1073741824 ? 0 : 1);
   $('pg-stage').textContent = stage;
   const bar = $('pg-bar');
-  if (total > 0) { bar.classList.remove('indef'); bar.style.width = (done / total * 100).toFixed(1) + '%'; $('pg-num').textContent = `${done}/${total}`; }
+  if (total > 0) { bar.classList.remove('indef'); bar.style.width = (done / total * 100).toFixed(1) + '%'; $('pg-num').textContent = unit === 'bytes' ? `${mb(done)} / ${mb(total)} МБ` : `${done}/${total}`; }
   else { bar.classList.add('indef'); $('pg-num').textContent = ''; }
 });
 T.event.listen('game-started', () => {

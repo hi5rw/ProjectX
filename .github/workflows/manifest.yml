@@ -19,7 +19,7 @@ jobs:
       - name: Релиз game
         run: gh release view game >/dev/null 2>&1 || gh release create game --title "Файлы игры" --notes "Сюда автоматически попадают мод и manifest.json. Ничего не удаляйте." --latest=false
       - name: Скачать файлы релиза
-        run: mkdir -p rel && gh release download game -D rel --clobber || true
+        run: mkdir -p rel && gh release download game -D rel --clobber -p '*.jar' -p 'pack.json' || true
       # файлы из папки game/ репозитория (например, мод, положенный вручную) - в релиз, поверх старых
       - name: Файлы из папки game
         run: |

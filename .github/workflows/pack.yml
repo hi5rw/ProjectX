@@ -1,0 +1,29 @@
+name: Собрать архив игры
+# Вся игра одним файлом (клиент, библиотеки, Fabric, ресурсы, Java) - лаунчер качает его вместо тысяч мелких файлов.
+# Запускается сам при изменении сборщика, раз в неделю и вручную (Actions -> «Собрать архив игры» -> Run workflow).
+on:
+  push:
+    branches: [main]
+    paths: [tools/build_pack.py, .github/workflows/pack.yml]
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+concurrency: pack
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Релиз game
+        run: gh release view game >/dev/null 2>&1 || gh release create game --title "Файлы игры" --notes "Сюда автоматически попадают мод, архив игры и manifest.json. Ничего не удаляйте." --latest=false
+      - name: Собрать архив
+        run: python3 tools/build_pack.py manifest.json out
+      - name: Выложить
+        run: gh release upload game out/game-pack.zip out/pack.json --clobber
+      - name: Обновить manifest.json
+        run: gh workflow run manifest.yml --ref main
