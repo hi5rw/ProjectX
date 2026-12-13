@@ -1,0 +1,18 @@
+{
+  "name": "Project X",
+  "description": "Реалистичный RolePlay в Саранске. Фракции, своя экономика, машины, работа в госструктурах.",
+  "minecraft": "1.21.1",
+  "fabric_loader": "",
+  "server": { "name": "Project X · Саранск", "address": "185.9.145.109", "port": 34055 },
+  "mods": [
+    { "path": "fabric-api.jar", "modrinth": "fabric-api" },
+    { "path": "rpcore-client.jar", "release": "rpcore-client.jar" }
+  ],
+  "files": [],
+  "jvm_args": [],
+  "links": { "site": "", "discord": "" },
+  "news": [
+    { "title": "Открытие сервера", "date": "13.12.2026", "text": "Город построен, фракции набирают сотрудников.", "image": "", "url": "" }
+  ],
+  "theme": null
+}
