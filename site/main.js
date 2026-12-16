@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { OrbitControls } from './vendor/OrbitControls.js';
 
 // ====== настройки сайта ======
 const SERVER = '185.9.145.109:34055';
@@ -55,7 +54,7 @@ const FACTIONS = [
   { tag: 'МЕДИЦИНА', name: 'Республиканская больница', icon: 'medic', c: '#ff6b8a', text: 'Приёмное отделение, палаты, операционные. Врачи, медсёстры, главврач — своя форма для каждого.', ranks: 'санитар → главный врач' },
 ];
 const FEATURES = [
-  { icon: 'city', h: 'Целый город', p: 'Саранск ~1 км²: проспекты, река Инсар с мостами, вокзал, стадион, спальные районы, частный сектор.' },
+  { icon: 'city', h: 'Целый город', p: 'Саранск ~1 км²: проспекты, Инсар и Саранка с мостами, вокзал, стадион, спальные районы, частный сектор.' },
   { icon: 'build', h: 'Готовые интерьеры', p: 'Кабинеты, дежурки, палаты, залы заседаний — с мебелью и табличками на дверях.' },
   { icon: 'wallet', h: 'Экономика', p: 'Банковский счёт, зарплата по званию каждые 20 минут, переводы другим игрокам.' },
   { icon: 'car', h: 'Машины', p: '7 моделей — от городских до премиальных. Русские номера 13 региона, замки, служебные авто.' },
@@ -79,6 +78,7 @@ const rnd = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(1337);
 // ====== ГЕРОЙ: стена из блоков ======
 (() => {
   const canvas = $('#hero3d');
+  if (!canvas.getContext('webgl2', { antialias:true, alpha:true })) return;
   const r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   r.setPixelRatio(Math.min(devicePixelRatio, 2));
   const scene = new THREE.Scene();
@@ -139,7 +139,10 @@ const rnd = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(1337);
   addEventListener('resize', resize); resize();
   const t0 = performance.now();
   const ease = k => k <= 0 ? 0 : k >= 1 ? 1 : 1 - Math.pow(1 - k, 3);
+  let heroVisible = true;
+  new IntersectionObserver(([entry]) => { heroVisible = entry.isIntersecting; }).observe(canvas);
   function frame(now) {
+    if (!heroVisible) { requestAnimationFrame(frame); return; }
     const t = (now - t0) / 1000;
     const hero = $('#top'), prog = Math.min(1, Math.max(0, scrollY / (hero.offsetHeight - innerHeight)));
     for (let i = 0; i < blocks.length; i++) {
@@ -169,151 +172,4 @@ const rnd = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(1337);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
-})();
-
-// ====== 3D КАРТА САРАНСКА (по плану города из мода) ======
-(() => {
-  const canvas = $('#map3d'), wrap = canvas.parentElement, tip = $('#map-tip');
-  const r = new THREE.WebGLRenderer({ canvas, antialias: true });
-  r.setPixelRatio(Math.min(devicePixelRatio, 2));
-  r.setClearColor(0x050b1a);
-  const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(0x050b1a, 160, 320);
-  const cam = new THREE.PerspectiveCamera(40, 1, 1, 1000);
-  cam.position.set(90, 110, 130);
-  const ctl = new OrbitControls(cam, canvas);
-  ctl.enableDamping = true; ctl.maxPolarAngle = Math.PI * .45; ctl.minDistance = 40; ctl.maxDistance = 260;
-  ctl.autoRotate = true; ctl.autoRotateSpeed = .5;
-  canvas.addEventListener('pointerdown', () => ctl.autoRotate = false);
-  scene.add(new THREE.HemisphereLight(0x9fb8ff, 0x0a1020, 1.1));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.3); sun.position.set(60, 120, 40); scene.add(sun);
-
-  // 1 единица = 8 блоков; квартал 128 блоков = 16 единиц
-  const G = 16;
-  const COLORS = { gov: 0x7ce8ff, sil: 0x2e5bff, med: 0xff6b8a, res: 0x9aa7c2, park: 0xc8ff2e, ind: 0xe0a458, priv: 0xb7a58c };
-  const ground = new THREE.Mesh(new THREE.BoxGeometry(G * 8 + 24, 1, G * 8 + 24), new THREE.MeshStandardMaterial({ color: 0x0c1428 }));
-  ground.position.y = -.5; scene.add(ground);
-  // дороги
-  const roadM = new THREE.MeshStandardMaterial({ color: 0x1a2236 });
-  for (let k = -4; k <= 4; k++) {
-    const w = k === 0 ? 2 : Math.abs(k) === 4 ? 1.5 : 1.2;
-    const a = new THREE.Mesh(new THREE.BoxGeometry(w, .12, G * 8 + 2), roadM); a.position.set(k * G, .06, 0); scene.add(a);
-    const b = new THREE.Mesh(new THREE.BoxGeometry(G * 8 + 2, .12, w), roadM); b.position.set(0, .06, k * G); scene.add(b);
-  }
-  // разметка проспектов
-  const lineM = new THREE.MeshBasicMaterial({ color: 0x7ce8ff });
-  for (const [x, z, w, d] of [[0, 0, .15, G * 8], [0, 0, G * 8, .15]]) { const l = new THREE.Mesh(new THREE.BoxGeometry(w, .14, d), lineM); scene.add(l); }
-  // река Инсар (x≈200 блоков ≈ 25 единиц)
-  const rvM = new THREE.MeshStandardMaterial({ color: 0x1d6fff, emissive: 0x0a3aa0, emissiveIntensity: .6, roughness: .2 });
-  for (let z = -66; z < 66; z += 2) { const x = 25 + .75 * Math.sin(z * 8 / 70); const s = new THREE.Mesh(new THREE.BoxGeometry(2.6, .16, 2.2), rvM); s.position.set(x, .08, z + 1); scene.add(s); }
-  // железная дорога (z≈469 блоков ≈ 58.6)
-  const rail = new THREE.Mesh(new THREE.BoxGeometry(G * 8 + 20, .2, .6), new THREE.MeshStandardMaterial({ color: 0x6b5a4a })); rail.position.set(0, .1, 58.6); scene.add(rail);
-
-  // кварталы: [тип, название, описание]
-  const named = {
-    '-1,-1': ['gov', 'Дом Правительства', 'Советская площадь, флаги, зал заседаний'],
-    '0,-1': ['gov', 'Министерства и ГУ МВД', 'Министерства РМ, ГУ МВД, гостиница'],
-    '-1,0': ['sil', 'ФСБ · СК · Прокуратура', 'Управление ФСБ, Следственный комитет, прокуратура'],
-    '0,0': ['gov', 'Центр', 'Храм, сквер, бизнес-центр'],
-    '0,1': ['sil', 'Управление МВД', 'Башня УМВД, бизнес-центр, кафе'],
-    '-1,1': ['gov', 'Деловой квартал', 'Высотные бизнес-центры'],
-    '0,-3': ['park', 'Стадион', 'Арена на 10 000 мест'],
-    '0,-2': ['park', 'Центральный парк', 'Аллеи, фонтан, скамейки'],
-    '2,-1': ['med', 'Республиканская больница', 'Приёмное, палаты, операционные'],
-    '3,-1': ['sil', 'ГИБДД', 'МРЭО, АЗС, участковый пункт'],
-    '-3,0': ['ind', 'Отдел полиции · Автосалон', 'РУВД, автосалон, АЗС, склады'],
-    '-2,-1': ['res', 'ТЦ и многоэтажки', 'Торговый центр, 12-этажки'],
-    '-2,-2': ['res', 'Школа', 'Школа и жилые дома'], '2,1': ['res', 'Школа', 'Школа и жилые дома'],
-    '0,3': ['gov', 'Вокзал', 'Железнодорожный вокзал'],
-  };
-  const typeOf = (i, j) => {
-    const k = i + ',' + j;
-    if (named[k]) return named[k];
-    if (i === 1) return ['res', 'Набережная Инсара', 'Дома и сквер у реки'];
-    if (j === 3) return i % 2 ? ['res', 'Пристанционный район', 'Пятиэтажки, гаражи'] : ['ind', 'Склады у путей', 'Склады и гаражи'];
-    if (['-4,1', '3,0', '-4,0', '-3,1', '-4,2'].includes(k)) return ['ind', 'Промзона', 'Завод, склады, гаражи'];
-    if (i >= 2) return ['priv', 'Частный сектор', 'Дома с участками'];
-    return ['res', 'Спальный район', 'Панельные дома и дворы'];
-  };
-  const pickables = [];
-  const box = (x, z, w, d, h, color, emissive = 0) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color, roughness: .55, metalness: .2, emissive: color, emissiveIntensity: emissive }));
-    m.position.set(x, h / 2, z); scene.add(m); return m;
-  };
-  const pins = [];
-  for (let i = -4; i < 4; i++) for (let j = -4; j < 4; j++) {
-    const [type, name, desc] = typeOf(i, j);
-    const cx = i * G + G / 2, cz = j * G + G / 2, c = COLORS[type], inner = G - 2.4;
-    const base = box(cx, cz, inner, inner, .25, c, .15);
-    base.material.transparent = true; base.material.opacity = .35;
-    base.userData = { name, desc, type };
-    pickables.push(base);
-    const R = () => rnd();
-    if (type === 'park') {
-      if (name === 'Стадион') {
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(5, 1.2, 8, 32), new THREE.MeshStandardMaterial({ color: 0xdfe6f5 }));
-        ring.rotation.x = Math.PI / 2; ring.position.set(cx, 1.2, cz); ring.scale.set(1.2, 1, 1); scene.add(ring);
-        box(cx, cz, 7, 4.5, .3, 0x3ddc97);
-      } else for (let n = 0; n < 40; n++) { const t = box(cx + (R() - .5) * inner, cz + (R() - .5) * inner, .9, .9, .8 + R() * 1.2, 0x2f9e5b); t.rotation.y = R(); }
-    } else if (type === 'priv') {
-      for (let a = 0; a < 6; a++) for (const s of [-1, 1]) { box(cx - inner / 2 + 1.2 + a * 2.2, cz + s * (inner / 2 - 1.2), 1.6, 1.6, .9 + R() * .5, c); box(cx + s * (inner / 2 - 1.2), cz - inner / 2 + 3.4 + a * 1.6, 1.4, 1.3, .9, c); }
-      for (let n = 0; n < 10; n++) box(cx + (R() - .5) * 6, cz + (R() - .5) * 6, .8, .8, 1, 0x2f9e5b);
-    } else if (type === 'ind') {
-      for (let n = 0; n < 4; n++) box(cx + (n % 2 - .5) * 6.5, cz + (n < 2 ? -3.3 : 3.3), 5 + R() * 1.2, 4.2, 1.6 + R() * 1.5, c);
-      if (R() > .5) box(cx + 3, cz - 3, .7, .7, 7, 0x8a7a6a);
-    } else if (type === 'res') {
-      const h = (j < -1 ? 6 : 4) + R() * 2;
-      box(cx, cz - inner / 2 + 1.2, inner - 1, 2, h, c); box(cx, cz + inner / 2 - 1.2, inner - 1, 2, h, c);
-      box(cx - inner / 2 + 1.2, cz, 2, inner - 6, h * .9, c); box(cx + inner / 2 - 1.2, cz, 2, inner - 6, h * .9, c);
-      for (let n = 0; n < 5; n++) box(cx + (R() - .5) * 6, cz + (R() - .5) * 6, .8, .8, 1, 0x2f9e5b);
-    } else {
-      // власть, силовые, медицина: крупные здания, светятся
-      const emi = .35;
-      if (name === 'Дом Правительства') { box(cx, cz - 3, 11, 5, 7, 0xeaf2ff, .2); box(cx, cz + 3.5, 10, 6, .2, 0x9aa7c2); const f = box(cx, cz + 3.5, .2, .2, 5, 0xffffff); }
-      else if (name === 'Республиканская больница') { box(cx, cz, 11, 3, 6, 0xf5f7fb, .15); box(cx - 4.5, cz, 2.5, 9, 5, 0xf5f7fb, .15); box(cx + 4.5, cz, 2.5, 9, 5, 0xf5f7fb, .15); box(cx, cz, 2.6, .4, 2.6, 0xff4d6a, 1).position.y = 6.3; }
-      else if (name === 'Вокзал') { box(cx, cz, 10, 4, 3.5, 0xeaf2ff, .2); box(cx, cz, 1.5, 1.5, 6, 0x7ce8ff, .5); }
-      else for (let n = 0; n < 4; n++) box(cx + (n % 2 - .5) * 6.5, cz + (n < 2 ? -3.3 : 3.3), 4 + R() * 1.5, 4 + R(), 3 + R() * (type === 'gov' ? 12 : 7), c, emi * R());
-    }
-    if (['Дом Правительства', 'Стадион', 'Республиканская больница', 'Вокзал', 'ФСБ · СК · Прокуратура', 'Управление МВД'].includes(name)) {
-      const el = document.createElement('div'); el.className = 'pin mono'; el.textContent = name; wrap.appendChild(el);
-      pins.push({ el, pos: new THREE.Vector3(cx, 10, cz) });
-    }
-  }
-  const pinCss = document.createElement('style');
-  pinCss.textContent = `.pin{position:absolute;transform:translate(-50%,-100%);font-size:11px;padding:5px 9px;border-radius:8px;background:rgba(6,12,28,.82);border:1px solid rgba(124,232,255,.35);color:#7ce8ff;white-space:nowrap;pointer-events:none}.pin::after{content:"";position:absolute;left:50%;bottom:-7px;width:1px;height:7px;background:#7ce8ff}`;
-  document.head.appendChild(pinCss);
-
-  const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(-9, -9);
-  let hovered = null;
-  canvas.addEventListener('pointermove', ev => {
-    const b = canvas.getBoundingClientRect();
-    mouse.set((ev.clientX - b.left) / b.width * 2 - 1, -(ev.clientY - b.top) / b.height * 2 + 1);
-    tip.style.left = (ev.clientX - b.left + 16) + 'px'; tip.style.top = (ev.clientY - b.top + 16) + 'px';
-  });
-  canvas.addEventListener('pointerleave', () => mouse.set(-9, -9));
-  const resize = () => { const w = wrap.clientWidth, h = wrap.clientHeight; r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
-  new ResizeObserver(resize).observe(wrap); resize();
-  const v = new THREE.Vector3();
-  let visible = false;
-  new IntersectionObserver(es => visible = es[0].isIntersecting).observe(wrap);
-  (function loop() {
-    requestAnimationFrame(loop);
-    if (!visible) return;
-    ctl.update();
-    ray.setFromCamera(mouse, cam);
-    const hit = ray.intersectObjects(pickables)[0]?.object || null;
-    if (hit !== hovered) {
-      if (hovered) hovered.material.opacity = .35;
-      hovered = hit;
-      if (hit) { hit.material.opacity = .9; tip.innerHTML = `<b>${hit.userData.name}</b>${hit.userData.desc}`; tip.style.opacity = 1; }
-      else tip.style.opacity = 0;
-    }
-    for (const p of pins) {
-      v.copy(p.pos).project(cam);
-      p.el.style.left = ((v.x + 1) / 2 * wrap.clientWidth) + 'px';
-      p.el.style.top = ((1 - v.y) / 2 * wrap.clientHeight) + 'px';
-      p.el.style.display = v.z < 1 ? '' : 'none';
-    }
-    r.render(scene, cam);
-  })();
 })();
