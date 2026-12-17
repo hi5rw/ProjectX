@@ -1,6 +1,7 @@
 // Система тем. Тема = обычный объект (ниже DEFAULTS). Хранится в настройках лаунчера, можно скопировать и
 // передать другу (кнопки «Скопировать / Вставить тему»). Сервер может прислать свою тему в manifest.json → "theme".
 const PRESETS = {
+  sticker: { name: 'Стикеры', bg0: '#000000', bg1: '#0b0b0d', accent: '#c7a6ff', accent2: '#8b5cff', accent3: '#c6ff1a', text: '#f6f6f8', muted: '#9a9aa6', fx: 'none', font: 'Space Grotesk' },
   winter: { name: 'Зимняя Мордовия', bg0: '#040814', bg1: '#0a162e', accent: '#7ce8ff', accent2: '#2e5bff', accent3: '#c8ff2e', text: '#f1f5fb', muted: '#8a96ad', fx: 'snow', font: 'Space Grotesk' },
   chrome: { name: 'Хром', bg0: '#060607', bg1: '#141518', accent: '#e9edf2', accent2: '#5b6270', accent3: '#d6ff3f', text: '#e9edf2', muted: '#8d939c', fx: 'dust', font: 'Manrope', logoA: '#ffffff', logoB: '#9aa3b2' },
   night: { name: 'Ночной Саранск', bg0: '#07040f', bg1: '#1a0b2e', accent: '#c084fc', accent2: '#7c3aed', accent3: '#f472b6', text: '#f5f0ff', muted: '#9d8fb5', fx: 'stars', font: 'Space Grotesk' },
@@ -10,8 +11,8 @@ const PRESETS = {
 };
 
 const DEFAULTS = {
-  preset: 'winter',
-  ...PRESETS.winter,
+  preset: 'sticker',
+  ...PRESETS.sticker,
   logoA: '#ffffff', logoB: '',          // цвет логотипа (пусто = акцент)
   radius: 16, blur: 18, panelAlpha: 55, glow: 80,
   grid: 64, gridAlpha: 3.5,
