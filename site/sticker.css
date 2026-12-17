@@ -88,3 +88,11 @@ h2 { letter-spacing: -.03em; }
 footer { color: var(--muted); }
 .hero-content > .hero-deco { pointer-events: none; position: absolute; }
 .hero-content > .hero-deco { top: auto; bottom: 70px; transform: none; width: min(400px, 32vw); }
+
+/* производительность: без размытия под панелями, прогресс-бар через transform, анимации только на GPU */
+.glass, nav, header, .nav, .topbar { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+#progress { width: 100% !important; transform: scaleX(0); transform-origin: 0 50%; will-change: transform; }
+.hero-deco .app, .marquee div { will-change: transform; }
+section:not(#top):not(#map) { content-visibility: auto; contain-intrinsic-size: auto 800px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+.nav { background: rgba(8,8,10,.94) !important; }
