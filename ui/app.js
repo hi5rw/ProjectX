@@ -132,7 +132,7 @@ $('th-import').onclick = async () => {
   try { Theme.load(JSON.parse(txt)); Theme.changed(); Theme.renderEditor($('theme-editor')); toast('Тема применена'); }
   catch { toast('Это не тема Project X', true); }
 };
-$('th-reset').onclick = () => { Theme.load(null, manifest.theme); Theme.changed(); Theme.renderEditor($('theme-editor')); };
+$('th-reset').onclick = () => { clearTimeout(Theme._s); Theme.load(null, manifest.theme); settings.theme=null; saveSettings(); Theme.renderEditor($('theme-editor')); };
 
 // ---------- старт ----------
 (async () => {
@@ -150,3 +150,27 @@ $('th-reset').onclick = () => { Theme.load(null, manifest.theme); Theme.changed(
   } catch (e) { toast('Нет связи с сервером обновлений', true); }
   renderNews(); refreshServer(); setInterval(refreshServer, 30000);
 })();
+
+let offer=null, updating=false;
+async function checkUpdates(){
+ const state=$('update-state'),button=$('check-updates');
+ button.disabled=true;state.textContent='Проверяем…';
+ try{
+  const {current,available}=await invoke('check_update');
+  offer=available;$('upgrade').hidden=!available;
+  state.textContent=available?'Доступна версия '+available:'Установлена версия '+current;
+  if(available)$('upgrade').textContent='Обновить до '+available;
+  button.textContent=available?'Установить обновление':'Проверить обновления';
+ }catch(e){state.textContent=String(e)}
+ finally{button.disabled=false}
+}
+async function upgrade(){
+ if(busy||updating)return toast('Дождитесь завершения игры или загрузки');
+ updating=true;busy=true;$('play').disabled=true;$('check-updates').disabled=true;
+ $('upgrade').textContent='Загружаем обновление…';
+ try{await invoke('install_update',{expected:offer})}
+ catch(e){toast(e,true);updating=false;busy=false;$('play').disabled=false;await checkUpdates()}
+}
+$('check-updates').onclick=()=>offer?upgrade():checkUpdates();
+$('upgrade').onclick=upgrade;
+checkUpdates();

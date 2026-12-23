@@ -1,0 +1,45 @@
+name: Windows setup
+on:
+  push:
+    branches: ['launcher/windows']
+    paths: ['src-tauri/**', 'ui/**', '.github/workflows/windows-setup.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: windows-installer
+jobs:
+  setup:
+    runs-on: windows-latest
+    env:
+      MANIFEST_URL: https://github.com/hi5rw/ProjectX/releases/download/game/manifest.json
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: src-tauri }
+      - name: Validate interface and build installer
+        shell: pwsh
+        run: |
+          node --check ui/app.js
+          if ($LASTEXITCODE) { exit 1 }
+          npx --yes --package @tauri-apps/cli@2 tauri build --bundles nsis
+      - name: Publish versioned installer
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          v=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          cp src-tauri/target/release/bundle/nsis/*.exe ProjectX-Setup.exe
+          python - <<'PY'
+          from pathlib import Path
+          binary=Path("src-tauri/target/release/projectx-launcher.exe").read_bytes()
+          assert Path("game/rpcore-client.jar").read_bytes() in binary
+          assert b"api.github.com/repos/hi5rw/ProjectX/releases" in binary
+          assert Path("ProjectX-Setup.exe").read_bytes().startswith(b"MZ")
+          PY
+          sha=$(sha256sum ProjectX-Setup.exe | cut -d' ' -f1)
+          gh release create "windows-v$v" ProjectX-Setup.exe --target "$GITHUB_SHA" --latest --title "Project X $v · Windows x64" --notes "Установщик для Windows x64. Проверка обновлений лаунчера и интерфейса при запуске. SHA-256 — $sha"

@@ -177,3 +177,5 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px;
   color:#e8fbff;background:linear-gradient(90deg,rgba(124,232,255,.25),rgba(46,91,255,.25));border:1px solid rgba(124,232,255,.45);
   box-shadow:0 0 18px rgba(124,232,255,.35);animation:wb 3s ease-in-out infinite}
 @keyframes wb{50%{box-shadow:0 0 30px rgba(124,232,255,.6)}}
+
+#upgrade{font:600 12px Manrope,sans-serif;background:var(--accent);border-radius:8px;color:#101014;padding:6px 14px;cursor:pointer}#upgrade[hidden]{display:none}

@@ -1,6 +1,7 @@
 // Project X — лаунчер. Rust (Tauri 2): окно с интерфейсом на HTML/CSS (папка ui/), вся работа здесь.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod updater;
 mod config;
 mod install;
 mod launch;
@@ -87,7 +88,7 @@ fn system_ram_mb() -> u64 { settings::total_ram_mb() }
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
-            get_manifest, get_settings, save_settings, server_status, play, repair,
+            updater::check_update, updater::install_update, get_manifest, get_settings, save_settings, server_status, play, repair,
             open_url, open_game_dir, pick_image, system_ram_mb
         ])
         .run(tauri::generate_context!())

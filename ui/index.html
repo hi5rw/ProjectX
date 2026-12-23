@@ -16,7 +16,7 @@
   <!-- заголовок окна (своя рамка) -->
   <header id="titlebar" data-tauri-drag-region>
     <div class="tb-brand" data-tauri-drag-region><div class="logo-mask small"></div><span data-tauri-drag-region>PROJECT X</span></div>
-    <div class="tb-buttons">
+    <button id="upgrade" hidden></button><div class="tb-buttons">
       <button id="tb-min" title="Свернуть"><svg viewBox="0 0 12 12"><path d="M2 6h8"/></svg></button>
       <button id="tb-max" title="Развернуть"><svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7"/></svg></button>
       <button id="tb-close" title="Закрыть" class="danger"><svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>
@@ -94,7 +94,7 @@
           <input id="jvm" class="mono" placeholder="Для опытных: например -XX:+UseZGC" spellcheck="false">
         </div>
         <div class="card glass wide">
-          <h3>Файлы</h3>
+          <h3>Лаунчер и оформление</h3><div class="row gap"><button class="btn" id="check-updates">Проверить обновления</button><span class="hint" id="update-state"></span></div></div><div class="card glass wide"><h3>Файлы</h3>
           <div class="row gap">
             <button class="btn" id="open-dir">Открыть папку игры</button>
             <button class="btn" id="repair">Проверить и починить файлы</button>
