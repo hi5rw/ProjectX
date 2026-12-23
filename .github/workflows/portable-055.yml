@@ -1,0 +1,41 @@
+name: Project X 0.5.6 Windows
+on:
+  push:
+    branches: ['launcher/0.5.6-rpcore-0.55.0']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  portable:
+    runs-on: windows-latest
+    env:
+      MANIFEST_URL: https://github.com/hi5rw/ProjectX/releases/download/game/manifest.json
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: src-tauri }
+      - name: Build Windows launcher
+        working-directory: src-tauri
+        run: cargo build --release
+      - name: Verify executable and publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cp src-tauri/target/release/projectx-launcher.exe ProjectX-0.5.6.exe
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib, zipfile, json
+          jar = Path('game/rpcore-client.jar')
+          exe = Path('ProjectX-0.5.6.exe').read_bytes()
+          assert exe.startswith(b'MZ') and jar.read_bytes() in exe
+          assert hashlib.sha256(jar.read_bytes()).hexdigest() == 'bbbbe6f6918bd3dfafda733e704e790f464753abd7a2473ff5f08723aef086fd'
+          assert json.loads(zipfile.ZipFile(jar).read('fabric.mod.json'))['version'] == '0.55.0'
+          assert b'https://github.com/hi5rw/ProjectX/releases/download/game/manifest.json' in exe
+          PY
+          sha=$(sha256sum ProjectX-0.5.6.exe | cut -d' ' -f1)
+          gh release create launcher-v0.5.6 ProjectX-0.5.6.exe --target "$GITHUB_SHA" --latest=false --title "Project X 0.5.6 · RP Core 0.55.0" --notes "Windows x64. Сборка из исходников ProjectX с клиентом RP Core 0.55.0. Закройте Minecraft и старый лаунчер, запустите этот EXE с подключением к интернету и нажмите «Играть». Для генерации города нужен серверный мод. SHA-256 — $sha"

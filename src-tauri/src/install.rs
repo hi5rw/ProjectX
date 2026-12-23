@@ -467,6 +467,14 @@ pub async fn prepare(app: &AppHandle, m: &Manifest) -> Result<Prepared> {
     })
 }
 
+const RPCORE: &[u8] = include_bytes!("../../game/rpcore-client.jar");
+const RPCORE_HASH: &str = "bbbbe6f6918bd3dfafda733e704e790f464753abd7a2473ff5f08723aef086fd";
+#[cfg(test)]
+#[test]
+fn bundled_core_matches_release() {
+    assert_eq!(hex::encode(Sha256::digest(RPCORE)), RPCORE_HASH);
+}
+
 async fn sync_mods(app: &AppHandle, root: &Path, m: &Manifest) -> Result<()> {
     let mut jobs = Vec::new();
     let mut keep: HashSet<String> = HashSet::new();
@@ -475,6 +483,15 @@ async fn sync_mods(app: &AppHandle, root: &Path, m: &Manifest) -> Result<()> {
         if rel.contains("..") || rel.starts_with('/') || rel.contains(':') { bail!("недопустимый путь в манифесте: {rel}"); }
         let p = root.join(&rel);
         if rel.starts_with("mods/") { keep.insert(p.file_name().unwrap().to_string_lossy().to_lowercase()); }
+        // Use the packaged client only when it matches the current server manifest.
+        if rel == "mods/rpcore-client.jar" && f.sha256.eq_ignore_ascii_case(RPCORE_HASH) {
+            if !std::fs::read(&p).is_ok_and(|bytes| hex::encode(Sha256::digest(&bytes)) == RPCORE_HASH) {
+                let tmp = p.with_extension("jar.tmp");
+                write_file(&tmp, RPCORE)?;
+                std::fs::rename(tmp, &p).context("Закройте Minecraft для обновления RP Core")?;
+            }
+            continue;
+        }
         let mut j = Job::new(&f.url, p).size(Some(f.size));
         j.sha256 = Some(f.sha256.to_lowercase()).filter(|s| !s.is_empty());
         jobs.push(j);
