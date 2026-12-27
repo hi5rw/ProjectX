@@ -468,7 +468,7 @@ pub async fn prepare(app: &AppHandle, m: &Manifest) -> Result<Prepared> {
 }
 
 const RPCORE: &[u8] = include_bytes!("../../game/rpcore-client.jar");
-const RPCORE_HASH: &str = "bbbbe6f6918bd3dfafda733e704e790f464753abd7a2473ff5f08723aef086fd";
+const RPCORE_HASH: &str = "61238476216361878a8561c75528b822ab96b4860868e934ef844960cd924630";
 #[cfg(test)]
 #[test]
 fn bundled_core_matches_release() {
